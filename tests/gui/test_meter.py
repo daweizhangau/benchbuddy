@@ -210,6 +210,44 @@ def test_a_picture_is_copied_once(tab, wait, monkeypatch, tmp_path):
     assert copies() > before
 
 
+def test_delete_a_file(tab, wait, monkeypatch):
+    tab._show_files()
+    files = tab._files
+    wait(lambda: not files._busy)
+    assert not files._remove.isEnabled()
+    files._table.selectRow(0)
+    files._view()
+    wait(lambda: not files._busy)
+    asked, answer = [], False
+    monkeypatch.setattr(files, "_sure", lambda name: asked.append(name) or answer)
+    files._remove.click()
+    assert asked == ["SHOTS/S000.BMP"] and not files._busy and not files._picture.isHidden()
+    answer = True
+    files._remove.click()
+    wait(lambda: not files._busy)
+    assert "Deleted SHOTS/S000.BMP. 2 files" in files._state.text() and "SHOTS/S000.BMP" not in tab.sim.files
+    assert files._table.rowCount() == 2 and files._picture.isHidden() and not files._pictures
+    assert files._chosen() is None and not files._remove.isEnabled()  # no second one by a second click
+
+
+def test_delete_asks_with_cancel_chosen(tab, wait, monkeypatch):
+    tab._show_files()
+    seen = []
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: seen.append((box.text(), box.informativeText(), box.defaultButton().text())))
+    assert not tab._files._sure("SHOTS/S000.BMP")
+    assert "S000.BMP" in seen[0][0] and "undone" in seen[0][1] and "Cancel" in seen[0][2]
+
+
+def test_no_delete_over_bluetooth(tab, wait, monkeypatch):
+    tab._show_files()
+    files = tab._files
+    wait(lambda: not files._busy)
+    monkeypatch.setattr(tab.link, "bluetooth", True)
+    files._table.selectRow(0)
+    files._update()
+    assert files._look.isEnabled() and not files._remove.isEnabled() and "USB" in files._remove.toolTip()
+
+
 def test_recording_window():
     QApplication.instance() or QApplication([])
     recorded = csvlog.load(["time,elapsed_s,temperature,unit,target,heater_w", "2026-01-02T03:04:05,0,20,°C,,0", "x,1,30,°C,200,90"])

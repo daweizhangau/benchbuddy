@@ -200,6 +200,9 @@ def build_parser():
     q = meter.add_parser("get", parents=both, help="copy one of them to this computer")
     q.add_argument("name", help="as `files` lists it, such as LOGS/LOG001.CSV")
     q.add_argument("file", nargs="?", help="new file (default: the same name here); a screenshot can be .png or .bmp")
+    q = meter.add_parser("delete", parents=both, help="delete one of them on the meter, for good (USB only)")
+    q.add_argument("name", help="as `files` lists it, such as SHOTS/S000.BMP")
+    q.add_argument("--yes", action="store_true", help="do not ask")
     rt = meter.add_parser("rate", parents=both, help="show or set the reading rate (the meter remembers it)")
     rt.add_argument("rate", nargs="?", choices=list(dm40.RATES))
     o = meter.add_parser("scope", parents=both, help="show, set up, run or stop the oscilloscope (OSC jack)", epilog=ds.GROUND_NOTE)
@@ -305,6 +308,17 @@ def _get(args, meter):
         if watched:
             print("\r\033[K", end="", file=sys.stderr, flush=True)
     print(json.dumps({"file": path, "bytes": size}) if args.json else f"Saved to {path}")
+
+
+def _delete(args, meter):
+    if not args.yes:
+        if args.json or not sys.stdin.isatty():
+            raise CompanionError("Deleting cannot be undone. Add --yes if it is meant.")
+        if input(f"Delete {args.name} on the meter? This cannot be undone. [y/N] ").strip().lower() not in ("y", "yes"):
+            print("Nothing was deleted.")
+            return
+    meter.files.delete(args.name)
+    print(json.dumps({"deleted": args.name}) if args.json else f"Deleted {args.name}")
 
 
 def _scope(args, scope):
@@ -500,8 +514,8 @@ def _dm40(args):
                 meter.set_sensor(args.sensor)
             sensor = meter.sensor()
             print(json.dumps({"sensor": sensor}) if args.json else sensor)
-        elif args.action in ("power", "limits", "files", "get"):
-            {"power": _power, "limits": _limits, "files": _files, "get": _get}[args.action](args, meter)
+        elif args.action in ("power", "limits", "files", "get", "delete"):
+            {"power": _power, "limits": _limits, "files": _files, "get": _get, "delete": _delete}[args.action](args, meter)
         elif args.action == "scope":
             _scope(args, meter.scope)
         elif args.action == "capture":

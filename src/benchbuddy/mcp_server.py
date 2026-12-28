@@ -233,7 +233,7 @@ def create(simulate=False, bluetooth=False):
         name: Annotated[str, Field(description="as dm40_files lists it, such as LOGS/LOG001.CSV")],
         file: Annotated[str, Field(description="new file (whole path): .csv, or .png or .bmp for a screenshot")],
     ) -> dict[str, Any]:
-        """Copy one of the meter's files to this computer. Nothing changes on the meter, and nothing there can be deleted."""
+        """Copy one of the meter's files to this computer. Nothing changes on the meter, and there is no tool to delete there."""
         path = _new_file(file, (".csv", ".dlg", ".png", ".bmp"))
         return {"file": str(path), "bytes": with_meter(lambda m: m.files.save(name, path))}
 

@@ -48,8 +48,8 @@ Work on a branch, and open a pull request against `main`, or against `develop` w
 These devices can hurt people or lose their calibration for good. A change must not:
 
 - send the DM40 anything that is not on the list in
-  [dm40_guard.py](src/benchbuddy/devices/dm40_guard.py). Calibration, firmware, restart and
-  deleting files stay off it;
+  [dm40_guard.py](src/benchbuddy/devices/dm40_guard.py). Calibration, firmware and restart
+  stay off it, and so does deleting anything but a screenshot, recording or scope capture;
 - start or steer heating on the HP15. Only the messages in `READS` and `WRITES` of
   [hp15.py](src/benchbuddy/devices/hp15.py) exist. Other hot plates use the same numbers for
   other things, so never send them to another model;

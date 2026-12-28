@@ -1,4 +1,4 @@
-"""Files on the meter: its screenshots, recordings and scope captures. Reading only.
+"""Files on the meter: its screenshots, recordings and scope captures. It can copy and delete them, not write any.
 
 The meter keeps a recording in a compact form (LOG001.DLG) and hands it out as
 CSV when asked for LOG001.CSV. Only these files can be named: the rest of its
@@ -12,9 +12,10 @@ import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..errors import CompanionError, InstrumentError
+from ..errors import CommandRefused, CompanionError, InstrumentError
 from .dm40_scope import block
 
+DELETE_NEEDS_USB = "Deleting needs the USB cable: over Bluetooth the meter refuses it."
 KINDS = {"SHOTS": "Screenshot", "LOGS": "Recording", "SCOPE": "Scope capture"}
 _NAME = re.compile(r"(?:(SHOTS|LOGS|SCOPE)/)?(?:(S\d+)\.BMP|((?:LOG|FAST)\d+|SCOP\d+)\.(DLG|CSV))")
 _ENTRY = re.compile(r'"([^",]+),BIN,(\d+)"')
@@ -147,8 +148,8 @@ class Files:
     def __init__(self, meter):
         self._meter = meter
 
-    def _fail(self, what):
-        code, _, text = self._meter.scpi("SYST:ERR?").partition(",")
+    def _fail(self, what, error=None):
+        code, _, text = (error or self._meter.scpi("SYST:ERR?")).partition(",")
         text = text.strip('"')
         if code == "-256":
             raise InstrumentError(f"{what}: there is no such file on the meter.")
@@ -172,6 +173,17 @@ class Files:
                 folder = m[1] or ("SHOTS" if m[2] else "SCOPE" if m[3].startswith("SCOP") else "LOGS")
                 files.append(File(name.replace(".DLG", ".CSV"), int(size), KINDS[folder]))
         return files, int(head[1])
+
+    def delete(self, name):
+        """Delete a file on the meter, for good. Ask the person first."""
+        name = _check(name)
+        if self._meter.bluetooth:
+            raise CommandRefused(DELETE_NEEDS_USB)
+        self._meter.scpi("*CLS")
+        self._meter.scpi(f'MMEM:DEL "{name.replace(".CSV", ".DLG")}"')  # the CSV is only a view of it
+        error = self._meter.scpi("SYST:ERR?")
+        if error.partition(",")[0].strip() not in ("0", "+0"):
+            self._fail(f"Cannot delete {name}", error)
 
     def _piece(self, name, start, size):
         reply = self._meter.scpi_bytes(f'MMEM:DATA? "{name}",{start},{size}', 15)

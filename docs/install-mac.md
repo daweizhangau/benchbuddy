@@ -2,7 +2,8 @@
 
 The disk image `BenchBuddy-<version>-arm64.dmg` has the whole app: you need no Python and
 not this folder. It is for Macs with an Apple chip and macOS 14.4 or newer. It has been
-tried on macOS 27 only.
+used with real devices on macOS 27 only; GitHub also tries each release on macOS 26, with
+simulated devices.
 
 ## Install
 

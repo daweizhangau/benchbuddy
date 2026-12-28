@@ -128,9 +128,10 @@ def open_recording(parent):
 
 
 class FilesWindow(QDialog):
-    """Recordings, screenshots and scope captures on the meter: look at them, or copy them here."""
+    """Recordings, screenshots and scope captures on the meter: look at them, copy them here, or delete them."""
 
-    _listed = Signal(object, object)
+    _listed = Signal(object, object, str)  # files, free bytes, what was done before
+    _deleted = Signal(str)
     _fetched = Signal(str, object)
     _moved = Signal(str, int, bool)  # how far, that in thousandths (-1: not known), over Bluetooth
     _drawn = Signal(object)  # a screenshot that is not complete yet
@@ -141,6 +142,7 @@ class FilesWindow(QDialog):
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowTitle("Files on the meter")
         self._link, self._files, self._closed = link, [], False
+        self._shown = None  # name of the screenshot shown
         self._partial = False  # the screenshot shown is not complete
         self._pictures = {}  # name: what was copied already, since the list was read
         self._cancelled = threading.Event()  # of the job that runs, or ran last
@@ -166,11 +168,14 @@ class FilesWindow(QDialog):
         self._again.clicked.connect(self._list)
         self._look.clicked.connect(self._view)
         self._save.clicked.connect(self._choose)
+        self._remove = QPushButton("Delete…")
+        self._remove.clicked.connect(self._delete)
         self._cancel = QPushButton("Cancel")
         self._cancel.setToolTip("Stop copying. The meter stays connected.")
         self._cancel.clicked.connect(self._stop)
         self._cancel.hide()
         row = QHBoxLayout()
+        row.addWidget(self._remove)
         row.addStretch()
         for b in (self._cancel, self._again, self._look, self._save):
             row.addWidget(b)
@@ -182,6 +187,7 @@ class FilesWindow(QDialog):
         col.addLayout(row)
         self.resize(560, 420)
         self._listed.connect(self._on_list)
+        self._deleted.connect(self._on_deleted)
         self._fetched.connect(self._on_fetched)
         self._moved.connect(self._on_moved)
         self._drawn.connect(self._on_drawn)
@@ -236,6 +242,8 @@ class FilesWindow(QDialog):
                 then(data)
 
         self._partial = False
+        if draw and name.endswith(".BMP"):
+            self._shown = name
         self._start(f"Reading {name}…", work, cancelled)
         self._bar.setRange(0, 0)
         self._bar.show()
@@ -251,11 +259,11 @@ class FilesWindow(QDialog):
             return
         self._bar.setRange(0, 1000 if part >= 0 else 0)
         self._bar.setValue(max(0, part))
-        hint = "\nBluetooth is slow. With a USB cable this is much faster: cancel, plug it in and choose USB." if bluetooth else ""
+        hint = "\nBluetooth is slow. With a USB cable this takes about a second: cancel, plug it in and choose USB." if bluetooth else ""
         self._state.setText(f"{text}\nThe meter's readings wait until it is done.{hint}")
 
     def _list(self):
-        self._start("Reading the list…", lambda m: self._listed.emit(*m.files.list()))
+        self._start("Reading the list…", lambda m: self._listed.emit(*m.files.list(), ""))
 
     def _chosen(self):
         rows = self._table.selectionModel().selectedRows()
@@ -265,6 +273,8 @@ class FilesWindow(QDialog):
         self._again.setEnabled(not self._busy)
         for b in (self._look, self._save):
             b.setEnabled(not self._busy and self._chosen() is not None)
+        self._remove.setEnabled(self._look.isEnabled() and not self._link.bluetooth)
+        self._remove.setToolTip(dm40_files.DELETE_NEEDS_USB if self._link.bluetooth else "Delete the chosen file on the meter")
 
     def _view(self):
         if self._busy or not (f := self._chosen()):
@@ -294,18 +304,50 @@ class FilesWindow(QDialog):
             return
         self._copy(f.name, lambda data: self._done.emit(store(data)))
 
-    def _on_list(self, files, free):
+    def _sure(self, name):
+        box = QMessageBox(QMessageBox.Warning, "Delete on the meter", f"Delete {name} on the meter?", parent=self)
+        box.setInformativeText("This cannot be undone.")
+        delete = box.addButton("Delete", QMessageBox.DestructiveRole)
+        box.setDefaultButton(box.addButton(QMessageBox.Cancel))
+        box.exec()
+        return box.clickedButton() is delete
+
+    def _delete(self):
+        name = self._chosen().name
+        if not self._sure(name) or self._busy or self._closed:
+            return
+
+        def work(meter):
+            meter.files.delete(name)
+            self._deleted.emit(name)
+            self._listed.emit(*meter.files.list(), f"Deleted {name}. ")
+
+        self._start(f"Deleting {name}…", work)
+
+    def _on_deleted(self, name):
+        if self._shown == name:
+            self._picture.hide()
+        self._pictures.pop(name, None)
+
+    def _on_list(self, files, free, done):
+        chosen = self._chosen()
         self._files = files
         self._pictures.clear()  # a name can be used again for another picture
+        self._table.clearSelection()  # else another file moves into the chosen row
         self._table.setRowCount(len(files))
         for i, f in enumerate(files):
             for j, text in enumerate((f.name, f.kind, f"{f.size / 1000:.1f} kB")):
                 self._table.setItem(i, j, QTableWidgetItem(text))
-        self._on_done(f"{len(files)} files, {free / 1e6:.1f} MB free" if files else "No recordings or screenshots on the meter")
+        for i, f in enumerate(files):
+            if chosen and f.name == chosen.name:
+                self._table.selectRow(i)
+        count = "1 file" if len(files) == 1 else f"{len(files)} files"
+        self._on_done(done + (f"{count}, {free / 1e6:.1f} MB free" if files else "No recordings or screenshots on the meter"))
 
     def _on_fetched(self, name, data):
         self._on_done(name)
         if name.endswith(".BMP"):
+            self._shown = name
             self._draw(data)
             self._partial = False
             return

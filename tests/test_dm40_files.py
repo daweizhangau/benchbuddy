@@ -9,7 +9,7 @@ import pytest
 
 from benchbuddy import cli
 from benchbuddy.devices import dm40, dm40_files
-from benchbuddy.errors import CompanionError, InstrumentError
+from benchbuddy.errors import CommandRefused, CompanionError, InstrumentError
 from benchbuddy.transports.sim import SimDm40
 
 
@@ -115,6 +115,38 @@ def test_busy_disk_and_cut_list(meter):
     answer["MMEM:CAT?"] = b'1,2,"LOGS/LOG001.DLG,BIN,3","LOGS/LOG002.DLG,BIN,'
     with pytest.raises(InstrumentError, match="whole"):
         meter.files.list()
+
+
+def test_delete(meter):
+    meter.files.delete("LOGS/LOG001.CSV")
+    assert [m for m in meter._transport.sent if "DEL" in m] == ['MMEM:DEL "LOGS/LOG001.DLG"']
+    assert [f.name for f in meter.files.list()[0]] == ["SHOTS/S000.BMP", "SCOPE/SCOP000.CSV"]
+    with pytest.raises(InstrumentError, match="Cannot delete LOGS/LOG001.CSV: there is no such file"):
+        meter.files.delete("LOGS/LOG001.CSV")
+
+
+def test_delete_refused(meter):
+    for name in ("INFO/CALIB.BIN", "CALIB.BIN", "*.BMP", ""):
+        with pytest.raises(CompanionError, match="not a file such as"):
+            meter.files.delete(name)
+    meter.bluetooth = True
+    with pytest.raises(CommandRefused, match="USB cable"):
+        meter.files.delete("S000.BMP")
+    assert not meter._transport.sent
+
+
+def test_cli_delete(capsys, monkeypatch):
+    link = SimDm40(0)
+    monkeypatch.setattr(dm40, "open_device", lambda **k: dm40.Dm40(link))
+    delete = ["dm40", "delete", "SHOTS/S000.BMP"]
+    assert cli.main([*delete, "--json"]) == 1 and "--yes" in capsys.readouterr().out
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda text: "")
+    assert cli.main(delete) == 0 and "Nothing was deleted" in capsys.readouterr().out
+    assert "SHOTS/S000.BMP" in link.files
+    monkeypatch.setattr("builtins.input", lambda text: "y")
+    assert cli.main(delete) == 0 and "SHOTS/S000.BMP" not in link.files
+    assert cli.main(["dm40", "delete", "LOGS/LOG001.CSV", "--yes", "--json"]) == 0 and "LOGS/LOG001.DLG" not in link.files
 
 
 def test_save(meter, tmp_path):

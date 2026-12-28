@@ -34,6 +34,8 @@ There are two ways in, over the same code with the same limits:
 7. **Ask before changing the HP15's settings.** They decide how hot it gets, up to 350 °C,
    the next time someone heats it. BenchBuddy cannot start heating, and refuses changes
    while the plate heats: do not look for a way around either. If `hot` is true, warn the person not to touch it.
+8. **Delete a file on the meter only when the person asked for that file to go**, by its name.
+   It cannot be undone. Offer to copy it first.
 
 Reading is always fine: `list`, `info`, `read`, `files`, `get`, and `scope`, `gen`, `power`, `limits`
 and `sensor` without options.
@@ -55,6 +57,7 @@ and `sensor` without options.
 | see the change since the first reading | `benchbuddy dm40 watch --relative -n 10 --json` | |
 | list the files on the meter | `benchbuddy dm40 files --json` | `dm40_files` |
 | copy one of them | `benchbuddy dm40 get LOGS/LOG001.CSV run.csv` | `dm40_file_save` |
+| delete one on the meter, if asked to | `benchbuddy dm40 delete SHOTS/S000.BMP --yes --json` (USB only) | |
 | choose the reading rate | `benchbuddy dm40 rate slow` | `dm40_set_rate` |
 | see scope settings, Vpp, RMS, frequency | `benchbuddy dm40 scope --json` | `dm40_scope_read` |
 | see the shape of a signal | `benchbuddy dm40 capture - --points 400` (CSV) | `dm40_scope_waveform` |

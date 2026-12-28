@@ -95,6 +95,7 @@ To look around without an instrument, add `--sim`: `benchbuddy gui --sim`.
 | `benchbuddy dm40 sensor [pt100]` | show or set the temperature sensor |
 | `benchbuddy dm40 files` | recordings, screenshots and scope captures on the meter |
 | `benchbuddy dm40 get SHOTS/S000.BMP [shot.png]` | copy one of them to this computer |
+| `benchbuddy dm40 delete SHOTS/S000.BMP [--yes]` | delete one of them on the meter, for good (USB only) |
 | `benchbuddy dm40 rate [slow\|medium\|fast]` | show or set the reading rate |
 | `benchbuddy dm40 scope [auto\|run\|stop\|single] [--time 1ms] [--volts 500mV] ...` | show or change the oscilloscope |
 | `benchbuddy dm40 capture wave.csv [--wait 10]` | save the scope's whole record as time and volts |
@@ -134,10 +135,13 @@ changes nothing on them. All sounds are on again at each start, on purpose.
 - **Relative** shows the difference to the reading of the moment you press it, or with
   `dm40 watch --relative` to the first one. CSV files keep the real values.
 - **Files on the meter…** lists what the meter recorded itself. Screenshots become PNG,
-  recordings CSV. BenchBuddy cannot delete or change anything there. While it copies you
+  recordings CSV. **Delete…** removes the chosen file for good, after asking; that needs USB,
+  because the meter refuses it over Bluetooth. Finder can show a deleted file until you plug
+  the cable in again. While it copies you
   see the speed and the time left, and **Cancel** stops it; the readings wait meanwhile.
   Over Bluetooth a screenshot takes about 3½ minutes, because the meter's radio module
-  sends 1.5 kB a second: a rough picture comes first and gets sharper. Use USB if you can.
+  sends 1.5 kB a second: a rough picture comes first and gets sharper. Over USB it takes
+  about a second.
 - **Open recording…** shows a CSV file again, from BenchBuddy or from the meter. The Hot
   plate tab has it as well. Scroll to zoom; the statistics are those of the part in view.
 
@@ -282,8 +286,10 @@ from a list of known safe ones
 ([dm40_guard.py](src/benchbuddy/devices/dm40_guard.py)). It never sends
 firmware upload, restart or calibration commands. Of the debug commands it sends
 two: which page is shown, and a press of the AUTO key for the scope's auto-set.
-It sends nothing else of that kind. It copies recordings and
-screenshots from the meter's disk, but does not write or delete there.
+It sends nothing else of that kind. On the meter's
+disk it can copy and, when you ask for it, delete screenshots, recordings and scope
+captures. It writes nothing there, and cannot name any other file, such as the
+calibration backup.
 
 `backups/` holds calibration data of one particular meter. Git ignores it. Keep
 a copy off this computer.

@@ -30,6 +30,8 @@ _EXACT = {"DBG:VIEW?", "DBG:KEY 2"}
 _READ_ONLY = {"CAL", "CALIBRATE", "CALIBRATION", "ZERO", "PHAS", "PHASE", "GAIN"}
 _TEMP = {"TEMP", "TEMPERATURE"}
 _OFFSET = {"OFFS", "OFFSET"}
+# The one command that changes the meter's disk: a screenshot, recording or scope capture, by its whole name.
+_DELETE = re.compile(r'MMEM:DEL "(?:(?:SHOTS/)?S\d+\.BMP|(?:LOGS/)?(?:LOG|FAST)\d+\.DLG|(?:SCOPE/)?SCOP\d+\.DLG)"', re.ASCII)
 
 
 def check(message):
@@ -42,7 +44,7 @@ def check(message):
         raise CommandRefused("Only plain text on one line can be sent.")
     for command in message.split(";"):
         command = command.strip().upper()
-        if not command or command in _EXACT:
+        if not command or command in _EXACT or _DELETE.fullmatch(command):
             continue
         if len(command) > MAX_COMMAND:
             raise CommandRefused(f"A command is longer than {MAX_COMMAND} characters.")
@@ -54,6 +56,6 @@ def check(message):
         if query:
             continue
         if parts[0] in ("MMEM", "MMEMORY"):
-            raise CommandRefused("This app does not change files on the meter.")
+            raise CommandRefused("This app changes no files on the meter. It can only delete a screenshot, recording or scope capture.")
         if _READ_ONLY.intersection(parts) or (_TEMP.intersection(parts) and _OFFSET.intersection(parts)):
             raise CommandRefused(f"This app does not send {header}: it would change the meter's corrections.")

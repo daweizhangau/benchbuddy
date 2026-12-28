@@ -229,6 +229,14 @@ class SimDm40(Transport):
         if head == "MMEM:CAT?":
             used = sum(map(len, self.files.values()))
             return f"{used},{(16 << 20) - used}" + "".join(f',"{n},BIN,{len(d)}"' for n, d in self.files.items())
+        if head == "MMEM:DEL":
+            name = arg.strip('"')
+            if name in self.files:
+                del self.files[name]
+                self.csv.pop(name.replace(".DLG", ".CSV"), None)
+            else:
+                self._errors.append('-256,"File name not found"')
+            return None
         if head == "MMEM:DATA?":
             name, start, size = arg.split(",")
             name = name.strip('"')
