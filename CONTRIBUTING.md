@@ -35,6 +35,14 @@ Work on a branch, and open a pull request against `main`, or against `develop` w
   README's pictures again: `python tools/screenshots.py docs/images`.
 - Say in the commit what was tried on a real device and what was not.
 
+## Release
+
+1. Set the version in `pyproject.toml` and `src/benchbuddy/__init__.py`, and say what is new in
+   [release-notes.md](packaging/release-notes.md).
+2. When the checks of that commit on `main` are green, tag it: `git tag v0.1.0 && git push origin v0.1.0`.
+3. GitHub builds the `.dmg`, tries it with simulated devices and puts it on a draft release
+   ([release.yml](.github/workflows/release.yml)). Look at the draft and publish it.
+
 ## Safety rules
 
 These devices can hurt people or lose their calibration for good. A change must not:

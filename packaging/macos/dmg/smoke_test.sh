@@ -20,7 +20,7 @@ run ./bb list --json | grep -q '^\[' || fail "looking for devices over USB"
     echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}'
     echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
     echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"dm40_read","arguments":{}}}'
-    sleep 4
+    i=0; while [ $i -lt 30 ] && ! grep -q '"id":2' mcp.log 2>/dev/null; do sleep 1; i=$((i + 1)); done
 } | run ./bb mcp --sim > mcp.log 2>&1 || true
 grep -q '"id":2.*ok' mcp.log || { cat mcp.log; fail "the MCP server"; }
 

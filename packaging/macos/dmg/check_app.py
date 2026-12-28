@@ -3,7 +3,8 @@
     python check_app.py BenchBuddy.app [another word to look for ...]
 
 It also looks into the compressed Python modules inside the program. Prints nothing it finds
-but the name and the place.
+but the name and the place. On GitHub the home folder is nobody's, and libraries that were
+built there have its name in them, so only the words given are looked for.
 """
 
 import os
@@ -16,8 +17,9 @@ from PyInstaller.archive.readers import CArchiveReader
 
 app = Path(sys.argv[1])
 home = Path.home()
-words = [str(home), f"/Users/{home.name}/", home.name, *sys.argv[2:]]
-private = re.compile("|".join(re.escape(w) for w in words).encode(), re.I)
+own = [] if os.environ.get("GITHUB_ACTIONS") else [str(home), f"/Users/{home.name}/", home.name]
+words = [*own, *sys.argv[2:]]
+private = re.compile("|".join(re.escape(w) for w in words).encode() or rb"(?!)", re.I)  # without words: never found
 FILES = re.compile(r"(^|/)(backups?|tmp)/|\.env$|CALIB|BOOTDATA|homeassistant\.json$|\.img$|\.csv$", re.I)
 GPL = re.compile(r"(^|/)(lib)?readline|libgdbm|QtCharts|QtDataVis|VirtualKeyboard", re.I)
 

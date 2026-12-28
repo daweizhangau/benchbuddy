@@ -1,0 +1,45 @@
+name: Release
+
+# A version tag such as v0.1.0 builds the .dmg and puts it on a draft release. A person publishes that.
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      MINIFORGE: 26.11.0-0
+      MINIFORGE_SUM: f509ae502e54439ac040dc2bd16fe4fb6e94fcc69d268bc3ed4043e055bbcf73
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag must be the version in pyproject.toml, and not published yet
+        run: |
+          grep -qxF "version = \"${TAG#v}\"" pyproject.toml || { echo "::error::pyproject.toml has another version than $TAG"; exit 1; }
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            echo "::error::$TAG is published already"; exit 1
+          fi
+      - name: Conda
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/miniforge.sh" "https://github.com/conda-forge/miniforge/releases/download/$MINIFORGE/Miniforge3-$MINIFORGE-MacOSX-arm64.sh"
+          echo "$MINIFORGE_SUM  $RUNNER_TEMP/miniforge.sh" | shasum -a 256 -c -
+          bash "$RUNNER_TEMP/miniforge.sh" -b -p "$RUNNER_TEMP/miniforge"
+          echo "$RUNNER_TEMP/miniforge/bin" >> "$GITHUB_PATH"
+      - name: Build the .dmg and try the app
+        run: packaging/macos/dmg/build_dmg.sh
+      - name: Draft the release
+        run: |
+          dmg="dist/BenchBuddy-${TAG#v}-arm64.dmg"
+          sum=$(shasum -a 256 "$dmg" | cut -d ' ' -f 1)
+          sed -e "s/{version}/${TAG#v}/g" -e "s/{sum}/$sum/g" packaging/release-notes.md > "$RUNNER_TEMP/notes.md"
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+            gh release delete "$TAG" --yes # the draft of an earlier try
+          fi
+          url=$(gh release create "$TAG" "$dmg" --draft --verify-tag --title "BenchBuddy ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md")
+          echo "Draft release, to look at and publish: $url" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -49,6 +49,7 @@ sed "s/{version}/$version/" "$here/read-me-first.txt" > "$disk/Read me first.txt
 cp "build/$libusb" "$disk/"
 dmg="dist/BenchBuddy-$version-arm64.dmg"
 rm -f "$dmg"
-hdiutil create -quiet -volname BenchBuddy -srcfolder "$disk" -fs HFS+ -format UDZO "$dmg"
+image() { hdiutil create -quiet -ov -volname BenchBuddy -srcfolder "$disk" -fs HFS+ -format UDZO "$dmg"; }
+image || { sleep 10; image; } # it can fail once with "Resource busy"
 hdiutil verify -quiet "$dmg"
 shasum -a 256 "$dmg"

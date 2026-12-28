@@ -45,6 +45,7 @@ packaging/macos/dmg/build_dmg.sh
 ```
 
 It needs a Mac with an Apple chip and conda, and makes `dist/BenchBuddy-<version>-arm64.dmg`.
+GitHub runs the same script for each [release](../CONTRIBUTING.md#release).
 The script tries the app with simulated devices and stops if your home folder, your user name
 or a calibration file is in it. Names of your own to look for can follow the command.
 

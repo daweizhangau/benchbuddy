@@ -34,9 +34,9 @@ with simulated devices also pass on Linux, but no real device has been tried the
 ## Install
 
 On a Mac with an Apple chip, the `.dmg` has everything in it: see
-[BenchBuddy on a Mac](docs/install-mac.md). It will be on the
-[releases page](https://github.com/daweizhangau/benchbuddy/releases) once there is a release,
-and you can build it yourself. To install from the code instead, read on.
+[BenchBuddy on a Mac](docs/install-mac.md). It is on the
+[releases page](https://github.com/daweizhangau/benchbuddy/releases), and you can build it
+yourself. To install from the code instead, read on.
 
 Needs Python 3.12 or newer. Get the code first:
 
