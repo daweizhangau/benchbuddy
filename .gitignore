@@ -1,0 +1,22 @@
+# Unit-specific data (calibration, chip ID): never commit
+backups/
+tools/bin/
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+
+# Readings recorded by the app, and meter dumps wherever they land
+*.csv
+*.img
+CALIB.BIN
+BOOTDATA.BIN
+UID.BIN
+BACKUP.TXT
+tmp/
+.coverage
+.ruff_cache/
