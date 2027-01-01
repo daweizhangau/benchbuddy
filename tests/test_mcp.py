@@ -7,6 +7,7 @@ import pytest
 pytest.importorskip("mcp")
 
 from mcp import Client, StdioServerParameters  # noqa: E402
+from serial_line import line  # noqa: E402
 
 from benchbuddy import mcp_server  # noqa: E402
 from benchbuddy.devices import dm40  # noqa: E402
@@ -17,7 +18,7 @@ TOOLS = {
     "dm40_scope_waveform", "dm40_scope_setup", "dm40_scope_capture", "dm40_generator_read", "dm40_generator_set",
     "dm40_generator_on", "dm40_generator_off", "dl16_info", "dl16_capture", "hp15_read", "hp15_info",
     "hp15_set_preset", "hp15_set_reflow", "dm40_set_limits", "dm40_set_sensor", "dm40_set_power", "dm40_files",
-    "dm40_file_save", "dl16_record",
+    "dm40_file_save", "dl16_record", "dm40_scope_decode",
 }
 
 
@@ -136,7 +137,8 @@ def test_files(sim, tmp_path):
 
 def test_scope(sim, tmp_path):
     assert ok("dm40_scope_setup", time_per_div_s=1e-3, slope="falling", action="run")["slope"] == "falling"
-    assert len(ok("dm40_scope_waveform")["volts"]) == 400
+    w = ok("dm40_scope_waveform")
+    assert len(w["volts"]) == 400 and not w["old"]
     assert ok("dm40_scope_capture", file=str(tmp_path / "w.csv"), points=500)["points"] == 500
 
 
@@ -203,3 +205,23 @@ def test_hot_plate_settings(monkeypatch):
     assert ok("hp15_set_preset", preset=2, temperature_c=240)["presets_c"]["T2"] == 240
     assert ok("hp15_set_reflow", stage="soldering", time_s=90)["reflow"]["soldering"] == {"temperature_c": 230, "time_s": 90}
     assert "220 to 300" in fails("hp15_set_reflow", stage="soldering", temperature_c=310)
+
+
+def test_scope_waiting_for_a_trigger(sim):
+    assert ok("dm40_scope_read")["measurements"]["vpp"] == 2
+    sim.waiting = True
+    r = ok("dm40_scope_read")
+    assert r["state"] == "WAIT" and set(r["measurements"].values()) == {None}
+    assert ok("dm40_scope_waveform")["old"] is True
+
+
+def test_scope_decode(sim, tmp_path):
+    sim._signal = line(b"Hi", 9600)
+    ok("dm40_scope_setup", time_per_div_s=1e-3)
+    r = ok("dm40_scope_decode", baud=9600, wait_s=1)
+    assert (r["hex"], r["text"], r["errors"], r["cut"]) == ("48 69", "Hi", 0, False)
+    path = tmp_path / "w.csv"
+    ok("dm40_scope_capture", file=str(path), points=1000)
+    assert ok("dm40_scope_decode", baud=9600, file=str(path))["text"] == "Hi"
+    assert "Cannot read" in fails("dm40_scope_decode", baud=9600, file=str(tmp_path / "none.csv"))
+    assert "wait_s" in fails("dm40_scope_decode", baud=9600, file=str(path), wait_s=1)

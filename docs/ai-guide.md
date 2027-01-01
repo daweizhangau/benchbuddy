@@ -63,6 +63,7 @@ and `sensor` without options.
 | see the shape of a signal | `benchbuddy dm40 capture - --points 400` (CSV) | `dm40_scope_waveform` |
 | set up the scope | `benchbuddy dm40 scope --time 1ms --volts 500mV --json` | `dm40_scope_setup` |
 | save the scope's record | `benchbuddy dm40 capture wave.csv --json` | `dm40_scope_capture` |
+| read the bytes of a serial line | `benchbuddy dm40 decode --baud 9600 --wait 10 --json` | `dm40_scope_decode` |
 | see the generator | `benchbuddy dm40 gen --json` | `dm40_generator_read` |
 | set up the generator | `benchbuddy dm40 gen --wave sine --freq 1k --vpp 1 --json` | `dm40_generator_set` |
 | switch its output | `benchbuddy dm40 gen on` / `off` | `dm40_generator_on` / `dm40_generator_off` |
@@ -133,11 +134,36 @@ fields, with multimeter readings in a `readings` list.
 - `time` and `volts` are for one division. The screen is 10 divisions wide.
 - `state`: `TD` triggered, `AUTO` running without a trigger, `WAIT` waiting for one,
   `STOP` stopped, `RUN` rolling.
+- In `WAIT` all measurements are `null`: the meter only has those of its previous capture.
+  `dm40_scope_waveform` still gives that trace then, with `old: true`.
+- `frequency` is `null` when the signal is under 0.3 divisions, too small to tell from
+  noise. For a small signal, use fewer volts per division.
 - `state` `AUTO`, a small `vpp` and `frequency` `null` usually mean no signal. An open
   input can read about 0.1 V off zero.
 - `clipped: true` in a capture means the signal is larger than the screen: use more
   volts per division.
 - For a good frequency reading, set the time so that 2 to 10 periods fit the screen.
+
+#### Serial decoding
+
+```json
+{"baud": 9600, "format": "8N1", "level_v": 1.65, "count": 2, "errors": 0, "cut": false, "hex": "48 69", "text": "Hi", "items": [{"time_s": 0.0, "value": 72, "error": null}, {"time_s": 0.001041667, "value": 105, "error": null}]}
+```
+
+- To catch a message: DC coupling, trigger level between low and high, slope `falling` for a
+  line that rests high, and a time that lets the message fit after the middle of the screen
+  (one byte at 9600 baud takes about 1 ms). Then decode with a wait and have it sent.
+- Without a wait, a running scope makes a new capture, which can miss a message that it
+  already showed. A stopped scope is decoded as it is, and so is a saved CSV:
+  `benchbuddy dm40 decode wave.csv --baud 9600 --json`.
+- `errors` counts bytes with a wrong stop bit or parity. Several usually mean the wrong baud
+  rate, or a line that rests low (`--invert`). No errors do not prove the settings right.
+- `cut: true`: a message seems to begin or end outside the capture, so its bytes can be missing
+  or wrong. Use more time per division. The meter now and then triggers in the middle of a
+  message, also with a wait: then decode again and have it sent again.
+- Over Bluetooth a capture has at most 1000 points and each bit needs 2.8. With the trigger in
+  the middle, 8 to 16 bytes fit after it: 16 at 9600 baud and 2 ms per division, 10 at 115200
+  baud and 100 µs. Use USB or the DL16 for more.
 
 ### Generator
 

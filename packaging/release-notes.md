@@ -1,4 +1,8 @@
-**New in 0.1.1:** delete screenshots, recordings and scope captures on the DM40, over USB, in the files window or with `benchbuddy dm40 delete`. It asks first.
+**New in 0.2.0**, all for the DM40's oscilloscope:
+
+- `benchbuddy dm40 decode --baud 9600` shows the bytes of a serial line (UART), from the scope or from a saved capture. AI apps have it as a tool.
+- While the scope waits for a trigger, the measurements of its previous capture are left out, and the old trace is marked.
+- No more made-up frequency on a flat line: a signal under 0.3 divisions gives none.
 
 BenchBuddy is for the DM40 multimeter (with the OpenDM40 firmware), the DL16 logic analyzer and the HP15 hot plate. This is an unofficial project, not made or endorsed by Alientek. Use it at your own risk.
 

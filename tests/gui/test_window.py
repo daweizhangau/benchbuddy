@@ -144,6 +144,18 @@ def test_scope(window, wait, monkeypatch, tmp_path):
     wait(lambda: "Cannot write" in window._foot.currentMessage())
 
 
+def test_scope_waiting_for_a_trigger(window, wait, sim):
+    tab = window._scope_tab
+    window._tabs.setCurrentIndex(1)
+    wait(lambda: "Vpp" in tab._measures.text())
+    sim.waiting = True
+    wait(lambda: "No measurements" in tab._measures.text() and "previous" in tab._state.text())
+    assert "Vpp" not in tab._measures.text() and tab._curve.opacity() < 0.5
+    sim.waiting = False
+    wait(lambda: "Vpp" in tab._measures.text() and tab._state.text() == "Triggered")
+    assert tab._curve.opacity() == 1
+
+
 def test_a_step_that_is_not_in_the_list(window):
     box = window._scope_tab._volts
     window._scope_tab._select(box, 0.123, lambda v: f"{v} V")

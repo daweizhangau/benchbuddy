@@ -59,6 +59,8 @@ class SimDm40(Transport):
         self._errors = []
         self.sent = []
         self._run = True
+        self.waiting = False  # the scope runs, but nothing triggers it
+        self.measured = {"VPP": 2.0, "VAVG": 0.0, "VRMS": 0.7071068, "FREQ": 1000.0}
         self.page = "Oscilloscope"
         self._scope = {"TIM:SCAL": 2e-4, "CHAN1:SCAL": 1.0, "CHAN1:COUP": "DC", "CHAN1:OFFS": 0.0, "TRIG:LEV": 0.5,
                        "TRIG:SLOP": "POS", "TRIG:SWE": "AUTO", "TRIG:SOUR": "CHAN1", "WAV:FORM": "BYTE", "WAV:POIN": "SCR"}
@@ -118,11 +120,11 @@ class SimDm40(Transport):
             s.update({"TIM:SCAL": 5e-4, "CHAN1:SCAL": 0.5, "TRIG:LEV": 0.0, "TRIG:SWE": "AUTO"})
             return None
         if head == "TRIG:STAT?":
-            return "TD" if self._run else "STOP"
+            return "STOP" if not self._run else "WAIT" if self.waiting else "TD"
         if head == "ACQ:SRAT?":
             return f"{_RECORD / (10 * s['TIM:SCAL']):+.6E}"
         if head.startswith("SCOP:MEAS:"):
-            return {"VPP": "+2.000000E+00", "VAVG": "+0.000000E+00", "VRMS": "+7.071068E-01", "FREQ": "+1.000000E+03"}[head[10:-1]]
+            return f"{self.measured[head[10:-1]]:+.6E}"  # while it waits too, as the meter does
         if head in ("WAV:PRE?", "WAV:DATA?"):
             kind, n, xinc, xorig, k, base = self._wave()
             word = s["WAV:FORM"] == "WORD"

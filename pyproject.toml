@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "benchbuddy"
-version = "0.1.1"
+version = "0.2.0"
 description = "Unofficial: read and control Alientek bench tools (DM40C multimeter with OpenDM40, DL16 logic analyzer, HP15 hot plate) from macOS and Linux"
 readme = "README.md"
 license = "MIT"

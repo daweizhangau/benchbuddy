@@ -12,7 +12,7 @@ import time
 
 from . import __version__, bridge, homeassistant
 from .csvlog import CsvLog
-from .devices import DEVICES, dl16, dm40, hp15
+from .devices import DEVICES, dl16, dm40, hp15, uart
 from .devices import dm40_files as files_of
 from .devices import dm40_scope as ds
 from .errors import CompanionError
@@ -29,6 +29,7 @@ EPILOG = """examples:
   benchbuddy dm40 get LOG001.CSV          copy one to this computer
   benchbuddy dm40 scope --time 1ms --volts 500mV    set up the oscilloscope
   benchbuddy dm40 capture wave.csv        its whole record as time and volts
+  benchbuddy dm40 decode --baud 9600 --wait 10     wait for a serial message and show its bytes
   benchbuddy dm40 gen --wave sine --freq 1k --vpp 1       set up the generator
   benchbuddy dm40 gen on                  switch its output on
   benchbuddy dm40 read --bluetooth        without the USB cable
@@ -218,6 +219,17 @@ def build_parser():
     k.add_argument("file", help="CSV file, or - for standard output")
     k.add_argument("--points", type=_count, help="thin it out to at most this many points (over Bluetooth 1000 is the most)")
     k.add_argument("--wait", type=_positive, metavar="SECONDS", help="wait this long for a single trigger first")
+    u = meter.add_parser(
+        "decode", parents=both, help="show the bytes of a serial line (UART) on the oscilloscope", epilog=ds.GROUND_NOTE,
+    )
+    u.add_argument("file", nargs="?", help="decode this capture (CSV) instead; needs no meter")
+    u.add_argument("--baud", type=_count, required=True, help="such as 9600")
+    u.add_argument("--wait", type=_positive, metavar="SECONDS", help="wait this long for a single trigger first")
+    u.add_argument("--bits", type=int, choices=range(5, 10), default=8, help="data bits, 5 to 9 (default 8)")
+    u.add_argument("--parity", choices=list(uart.PARITIES), default="none")
+    u.add_argument("--stop", type=int, choices=(1, 2), default=1, help="stop bits (default 1)")
+    u.add_argument("--invert", action="store_true", help="the line rests low, such as RS-232")
+    u.add_argument("--level", type=_quantity, help="volts above which the line is high (default: the middle of the signal)")
     g = meter.add_parser("gen", parents=both, help="show, set up or switch the signal generator (OUT jack)", epilog=f"{ds.OUT_NOTE} {ds.GROUND_NOTE}")
     g.add_argument("output", nargs="?", choices=["on", "off"], help="switch the output; settings alone do not switch it")
     g.add_argument("--wave", choices=list(ds.WAVES))
@@ -327,7 +339,7 @@ def _scope(args, scope):
         scope.set(**changes)
     if args.do != "show":
         getattr(scope, args.do)()
-    s, m = scope.settings(), scope.measure()
+    s, m = scope.read()
     if args.json:
         print(json.dumps(s | {"measurements": m}))
         return
@@ -338,7 +350,30 @@ def _scope(args, scope):
     print(f"{ds.STATES.get(s['state'], s['state'])}, {eng(s['sample_rate'], 'S/s')}")
     print(f"time {eng(s['time'], 's')}/div   volts {eng(s['volts'], 'V')}/div   {s['coupling']} coupling   offset {eng(s['offset'], 'V')}")
     print(f"trigger {s['source']} {s['slope']} at {eng(s['level'], 'V')}, {s['sweep']} sweep")
+    if s["state"] == "WAIT":
+        print("No measurements until it triggers")
+        return
     print(f"Vpp {eng(m['vpp'], 'V')}   mean {eng(m['mean'], 'V')}   RMS {eng(m['rms'], 'V')}   frequency {eng(m['frequency'], 'Hz')}")
+
+
+def _decode(args, scope=None):
+    options = {n: getattr(args, n) for n in ("bits", "parity", "stop", "invert", "level")}
+    if scope:
+        s = scope.serial(args.baud, args.wait, **options)
+    elif args.wait:
+        raise CompanionError("--wait is for the meter. Leave it out to decode a file.")
+    else:
+        s = uart.decode(*uart.load(args.file), args.baud, **options)
+    if args.json:
+        print(json.dumps(s.as_dict()))
+        return
+    print(f"{len(s.items)} bytes at {s.baud} baud, {s.form}, level {' '.join(dm40.format_value(s.level, 'V'))}")
+    if s.items:
+        print(f"hex   {s.hex}\ntext  {s.text}")
+    if s.errors:
+        print(f"Note: {s.errors} of them have a wrong stop bit or parity. Check the baud rate, and --invert if the line rests low.", file=sys.stderr)
+    if s.cut:
+        print("Note: a message seems to begin or end outside the capture, so bytes there may be missing or wrong.", file=sys.stderr)
 
 
 def _capture(args, scope):
@@ -487,6 +522,8 @@ def _dm40(args):
             raise CompanionError("--range takes a number such as 6 or 0.6, or 'auto'.") from None
     else:
         range_ = None
+    if args.action == "decode" and args.file:
+        return _decode(args)
     meter = dm40.open_device(serve=with_others, simulate=args.sim, bluetooth=args.bluetooth or hold)
     try:
         if hold:
@@ -520,6 +557,8 @@ def _dm40(args):
             _scope(args, meter.scope)
         elif args.action == "capture":
             _capture(args, meter.scope)
+        elif args.action == "decode":
+            _decode(args, meter.scope)
         elif args.action == "gen":
             on = {"on": True, "off": False}.get(args.output)
             state = meter.generator.set(args.wave, args.freq, args.vpp, args.offset, args.duty, on)

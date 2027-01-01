@@ -96,7 +96,7 @@ class Link(QObject):
         if view in ("scope", "generator") and (changed or asked >= self._slow_due):
             self._slow_due = asked + 0.5
             if view == "scope":
-                self.scope.emit(meter.scope.settings(), meter.scope.measure(), changed)
+                self.scope.emit(*meter.scope.read(), changed)
             else:
                 self.generator.emit(meter.generator.state(), changed)
         self._stop.wait(max(0, asked + 0.05 - time.monotonic()))  # some states answer at once

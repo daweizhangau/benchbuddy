@@ -12,6 +12,7 @@ import time
 from dataclasses import dataclass
 
 from ..errors import CommandRefused, InstrumentError
+from . import uart
 
 GROUND_NOTE = (
     "The OSC and OUT jacks share ground with this computer while the USB cable is in. "
@@ -22,6 +23,12 @@ OUT_NOTE = "Never connect OUT to a voltage source: it has no protection."
 # The meter's Bluetooth module loses bytes of replies above about 1200 (measured
 # on a DM40C), so over Bluetooth a capture is this many one-byte points.
 BLUETOOTH_POINTS = 1000
+
+# A change of less than this many divisions is noise, in which the meter still
+# counts edges and gives a frequency. Below 10 mV/div it only magnifies the
+# picture, noise included.
+FLAT_DIVISIONS = 0.3
+FINEST_VOLTS = 0.01
 
 TIME_STEPS = [m * 10.0**e for e in range(-7, 2) for m in (1, 2, 5)]  # s/div
 VOLT_STEPS = [0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10]  # V/div at a x1 probe
@@ -87,6 +94,11 @@ class Waveform:
     clipped: bool
 
     @property
+    def old(self):
+        """Whether this is the previous capture, because the scope waits for the next."""
+        return self.state == "WAIT"
+
+    @property
     def times(self):
         return [self.start + i * self.step for i in range(len(self.volts))]
 
@@ -124,15 +136,37 @@ class Scope:
         self._meter = meter
 
     def settings(self):
+        return self._ask()[0]
+
+    def read(self):
+        """The settings, and Vpp, mean, RMS and frequency of the trace; None where there is none.
+
+        While the scope waits for a trigger the meter still answers with the
+        measurements of its previous capture. They are left out.
+        """
+        # The state comes first: a capture that arrives in between is then
+        # left out, and never an old one taken for new.
+        s, values = self._ask(";SCOP:MEAS:VPP?;SCOP:MEAS:VAVG?;SCOP:MEAS:VRMS?;SCOP:MEAS:FREQ?")
+        m = dict.fromkeys(("vpp", "mean", "rms", "frequency"))
+        if s["state"] != "WAIT":
+            m = dict(zip(m, map(_value, values)))
+            # No Vpp means that the signal goes off the screen.
+            if None not in (m["vpp"], s["volts"]) and m["vpp"] < FLAT_DIVISIONS * max(s["volts"], FINEST_VOLTS):
+                m["frequency"] = None
+        return s, m
+
+    def _ask(self, more=""):
+        """The settings, and the replies to `more`."""
         names = list(SETTINGS)
-        reply = self._meter.scpi(";".join(f"{SETTINGS[n][0]}?" for n in names) + ";ACQ:SRAT?;TRIG:STAT?").split(";")
-        if len(reply) != len(names) + 2:
+        reply = self._meter.scpi(";".join(f"{SETTINGS[n][0]}?" for n in names) + ";ACQ:SRAT?;TRIG:STAT?" + more).split(";")
+        if len(reply) != len(names) + 2 + more.count(";"):
             raise InstrumentError("Unexpected reply about the scope settings.")
         result = {}
         for name, text in zip(names, reply):
             words = SETTINGS[name][1]
             result[name] = _value(text) if words is None else {v: k for k, v in words.items()}.get(text, text.lower())
-        return result | {"sample_rate": _value(reply[-2]), "state": reply[-1]}
+        rate, state, *values = reply[len(names) :]
+        return result | {"sample_rate": _value(rate), "state": state}, values
 
     def set(self, **changes):
         commands = []
@@ -178,11 +212,6 @@ class Scope:
             now = {k: s[k] for k in SETTINGS}
             same = same + 1 if now == seen else 0
             seen = now
-
-    def measure(self):
-        """Vpp, mean, RMS and frequency of the trace; None where there is none."""
-        reply = self._meter.scpi("SCOP:MEAS:VPP?;SCOP:MEAS:VAVG?;SCOP:MEAS:VRMS?;SCOP:MEAS:FREQ?").split(";")
-        return dict(zip(("vpp", "mean", "rms", "frequency"), map(_value, reply)))
 
     def screen(self):
         """What the meter's scope shows now: 400 points, 10 divisions."""
@@ -232,6 +261,12 @@ class Scope:
         finally:
             if running:
                 self.run()
+
+    def serial(self, baud, wait=None, **options):
+        """Capture as `capture` does and decode it as a serial line (options of `uart.decode`)."""
+        w = self.capture(wait=wait)
+        # The converter's range is about 9.5 divisions high.
+        return uart.decode(w.start, w.step, w.volts, baud, flat=FLAT_DIVISIONS * (w.high - w.low) / 9.5, **options)
 
     def _wait_stop(self, seconds):
         end = time.monotonic() + seconds

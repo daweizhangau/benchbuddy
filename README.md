@@ -99,6 +99,7 @@ To look around without an instrument, add `--sim`: `benchbuddy gui --sim`.
 | `benchbuddy dm40 rate [slow\|medium\|fast]` | show or set the reading rate |
 | `benchbuddy dm40 scope [auto\|run\|stop\|single] [--time 1ms] [--volts 500mV] ...` | show or change the oscilloscope |
 | `benchbuddy dm40 capture wave.csv [--wait 10]` | save the scope's whole record as time and volts |
+| `benchbuddy dm40 decode [wave.csv] --baud 9600 [--wait 10] ...` | show the bytes of a serial line (UART), from the scope or a saved capture |
 | `benchbuddy dm40 gen [on\|off] [--wave sine] [--freq 1k] [--vpp 1] ...` | show, set up or switch the signal generator |
 | `benchbuddy dm40 scpi 'CONF?'` | send a SCPI message |
 | `benchbuddy dl16 info` | the analyzer's model and firmware |

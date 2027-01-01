@@ -208,7 +208,9 @@ class ScopeTab(QWidget):
     def _on_wave(self, w):
         self._running = w.state != "STOP"
         self._run.setText("Stop" if self._running else "Run")
-        self._state.setText(ds.STATES.get(w.state, w.state) + (". Signal off the screen: raise Volts/div" if w.clipped else ""))
+        hint = ". The trace is the previous one" if w.old else ". Signal off the screen: raise Volts/div" if w.clipped else ""
+        self._state.setText(ds.STATES.get(w.state, w.state) + hint)
+        self._curve.setOpacity(0.35 if w.old else 1)
         self._curve.setData(w.times, w.volts)
         view = (w.start, w.start + w.step * len(w.volts), w.low, w.high)
         if view != self._low_high:
@@ -229,6 +231,9 @@ class ScopeTab(QWidget):
                 box.blockSignals(False)
         if s["level"] is not None and not self._level_line.moving:
             self._level_line.setValue(s["level"])
+        if s["state"] == "WAIT":
+            self._measures.setText(f"No measurements until it triggers     {eng(s['sample_rate'], 'S/s')}")
+            return
         self._measures.setText("     ".join((
             f"Vpp {eng(m['vpp'], 'V')}", f"Mean {eng(m['mean'], 'V')}", f"RMS {eng(m['rms'], 'V')}",
             f"Frequency {eng(m['frequency'], 'Hz')}", eng(s["sample_rate"], "S/s"),

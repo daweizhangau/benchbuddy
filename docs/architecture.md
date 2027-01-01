@@ -22,6 +22,7 @@ people, scripts  people           AI apps            MQTT, read-only
 | `errors.py` | the errors with the `kind` that scripts and AI see |
 | `devices/dm40.py` | the meter: functions, readings, power meter, limits, sensors |
 | `devices/dm40_scope.py` | its oscilloscope and signal generator |
+| `devices/uart.py` | bytes of a serial line from a scope capture |
 | `devices/dm40_files.py` | the files on its disk |
 | `devices/dm40_guard.py` | the only commands that may be sent to it |
 | `devices/hp15.py` | the hot plate, with its simulator |

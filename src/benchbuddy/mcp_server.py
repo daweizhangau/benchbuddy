@@ -20,7 +20,7 @@ from pydantic import Field
 
 from . import __version__
 from .csvlog import CsvLog
-from .devices import DEVICES, dl16, dm40, hp15
+from .devices import DEVICES, dl16, dm40, hp15, uart
 from .devices import dm40_scope as ds
 from .errors import CompanionError
 
@@ -240,13 +240,16 @@ def create(simulate=False, bluetooth=False):
     # Oscilloscope
 
     def scope_state(meter):
-        return meter.scope.settings() | {"measurements": meter.scope.measure()}
+        s, m = meter.scope.read()
+        return s | {"measurements": m}
 
     @tool(READ)
     def dm40_scope_read() -> dict[str, Any]:
         """The oscilloscope's settings and its measurements (Vpp, mean, RMS, frequency). Changes nothing.
 
         state: STOP stopped, WAIT waiting for a trigger, AUTO running without a trigger, TD triggered, RUN rolling.
+        In WAIT all measurements are null, because the meter only has those of its previous capture. frequency is
+        also null when the signal is too small to tell from noise (under 0.3 divisions).
         """
         return with_meter(scope_state)
 
@@ -255,10 +258,11 @@ def create(simulate=False, bluetooth=False):
         """The trace on the oscilloscope's screen: 400 points over 10 divisions. Changes nothing.
 
         Point i is at start_s + i * step_s, counted from the trigger. clipped: the signal goes past the
-        converter's limits, so use more volts per division.
+        converter's limits, so use more volts per division. old: the scope waits for a trigger and this is still
+        its previous capture, not what the input does now.
         """
         w = with_meter(lambda m: m.scope.screen())
-        return {"state": w.state, "start_s": w.start, "step_s": w.step, "clipped": w.clipped, "volts": [float(f"{v:.4g}") for v in w.volts]}
+        return {"state": w.state, "old": w.old, "start_s": w.start, "step_s": w.step, "clipped": w.clipped, "volts": [float(f"{v:.4g}") for v in w.volts]}
 
     @tool(CHANGE)
     def dm40_scope_setup(
@@ -303,6 +307,34 @@ def create(simulate=False, bluetooth=False):
         _saving(path, w.save)
         return {"file": str(path), "points": len(w.volts), "start_s": w.start, "step_s": w.step,
                 "min_v": min(w.volts), "max_v": max(w.volts), "clipped": w.clipped}
+
+    @tool(CHANGE)
+    def dm40_scope_decode(
+        baud: Annotated[int, Field(ge=1, le=10_000_000)],
+        wait_s: Annotated[Wait | None, Field(description="first wait this long for a single trigger; the scope then stays stopped")] = None,
+        bits: Annotated[int, Field(ge=5, le=9)] = 8,
+        parity: Literal[tuple(uart.PARITIES)] = "none",
+        stop_bits: Annotated[int, Field(ge=1, le=2)] = 1,
+        invert: Annotated[bool, Field(description="true for a line that rests low, such as RS-232")] = False,
+        level_v: Annotated[float | None, Field(description="above this is high; default the middle of the signal")] = None,
+        file: Annotated[str | None, Field(description="decode this saved capture (whole path of a .csv) instead; needs no meter")] = None,
+    ) -> dict[str, Any]:
+        """Decode a serial line (UART) at the OSC jack into bytes. A running scope pauses for it.
+
+        To catch a message, set the trigger level between low and high and the slope to the start of a message
+        (falling for a line that rests high), then give wait_s. The whole message must fit the 10 divisions.
+        hex and text hold all bytes; items has the first with their times from the trigger. errors counts bytes with a
+        wrong stop bit or parity: usually the wrong baud. cut: a message seems to begin or end outside the capture,
+        so its first or last bytes may be missing or wrong. For long messages use the DL16.
+        """
+        options = {"bits": bits, "parity": parity, "stop": stop_bits, "invert": invert, "level": level_v}
+        if file is None:
+            s = with_meter(lambda m: m.scope.serial(baud, wait_s, **options))
+        elif wait_s is not None:
+            raise ToolError("wait_s is for the meter. Leave it out to decode a file.")
+        else:
+            s = uart.decode(*uart.load(Path(file).expanduser()), baud, **options)
+        return s.as_dict() | {"items": s.items[:MAX_ITEMS]}
 
     # Signal generator
 

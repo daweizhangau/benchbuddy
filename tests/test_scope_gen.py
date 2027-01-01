@@ -140,3 +140,35 @@ def test_auto_needs_the_scope_page(monkeypatch):
         with pytest.raises(InstrumentError, match="Oscilloscope page"):
             m.scope.auto()
         assert not any("KEY" in x for x in sim.sent)
+
+
+def test_old_measurements_are_left_out(meter, capsys, monkeypatch):
+    sim = SimDm40(0)
+    m = dm40.Dm40(sim)
+    assert m.scope.read()[1] == {"vpp": 2, "mean": 0, "rms": pytest.approx(0.7071, abs=1e-3), "frequency": 1000}
+    assert not m.scope.screen().old
+    sim.waiting = True
+    s, values = m.scope.read()
+    assert s["state"] == "WAIT" and set(values.values()) == {None}
+    assert m.scope.screen().old
+    # In one message, with the state first: a capture in between cannot make an old value look new.
+    asked = next(x for x in sim.sent if "SCOP:MEAS" in x)
+    assert asked.index("TRIG:STAT?") < asked.index("SCOP:MEAS") and len(asked) <= 256
+    monkeypatch.setattr(dm40, "open_device", lambda **k: m)
+    assert cli.main(["dm40", "scope"]) == 0
+    out = capsys.readouterr().out
+    assert "No measurements until it triggers" in out and "Vpp" not in out
+    m.scope.stop()  # the capture it stops with is new
+    assert m.scope.read()[1]["vpp"] == 2
+
+
+@pytest.mark.parametrize("vpp,volts,frequency", [
+    (0.1, 1, None), (0.29, 1, None), (0.31, 1, 1000), (0.1, 0.1, 1000),
+    (0.002, 0.002, None), (0.004, 0.002, 1000),  # below 10 mV/div the picture is only magnified
+    (9.9e37, 1, 1000),  # larger than the screen
+])
+def test_no_frequency_from_noise(vpp, volts, frequency):
+    sim = SimDm40(0)
+    sim.measured["VPP"], sim._scope["CHAN1:SCAL"] = vpp, volts
+    m = dm40.Dm40(sim).scope.read()[1]
+    assert m["frequency"] == frequency and m["mean"] == 0 and m["rms"]
